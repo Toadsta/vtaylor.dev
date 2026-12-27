@@ -1,0 +1,78 @@
+<a class="post-back" href="<%= basePath %>/tools"><span class="fira-mono-bold">./</span>back to tools</a>
+<div class="project-detail-header">
+    <h1 class="project-detail-title fira-mono-bold"><%= tool.title %></h1>
+    <div class="project-card-tech">
+        <% tool.tags.forEach(function(t) { %><span class="tech-tag"><%= t %></span><% }); %>
+    </div>
+</div>
+<p class="content"><%= tool.description %></p>
+
+<div class="tool" data-mode="<%= tool.mode %>">
+    <label class="tool-drop" data-role="drop">
+        <input type="file" accept="<%= tool.accept %>" hidden data-role="input">
+        <svg class="tool-drop-icon" viewBox="0 0 24 24"><path d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+        <span class="tool-drop-text">drop <%= tool.mode === 'svg' ? 'an svg' : 'an image' %> here, or <span class="tool-drop-browse fira-mono-bold">browse</span></span>
+        <% if (tool.mode !== 'svg') { %><span class="tool-drop-hint">you can also paste from the clipboard</span><% } %>
+    </label>
+
+    <div class="tool-workspace" data-role="workspace" hidden>
+        <div class="tool-preview" data-role="preview"></div>
+        <div class="tool-filename" data-role="filename"></div>
+
+        <div class="tool-stats">
+            <div class="tool-stat"><span class="tool-stat-label">original</span><span class="tool-stat-value" data-role="size-original"></span></div>
+            <div class="tool-stat"><span class="tool-stat-label">output</span><span class="tool-stat-value" data-role="size-output"></span></div>
+        </div>
+
+        <% if (tool.mode === 'svg') { %>
+        <div class="tool-option">
+            <span class="tool-option-label">scale</span>
+            <div class="tool-chips" data-option="scale" data-default="1" data-custom-max="64" data-custom-step="0.1">
+                <% [1, 2, 4, 8, 16, 32, 64].forEach(function(n) { %><button type="button" class="tool-chip" data-value="<%= n %>"><%= n %>×</button><% }); %>
+                <button type="button" class="tool-chip" data-value="custom">custom</button>
+                <input type="number" class="tool-custom" min="0.1" max="64" step="0.1" value="1" aria-label="custom scale" hidden>
+            </div>
+        </div>
+        <% } %>
+
+        <% if (tool.mode === 'square') { %>
+        <div class="tool-option">
+            <span class="tool-option-label">background</span>
+            <div class="tool-chips" data-option="background" data-default="white">
+                <button type="button" class="tool-chip" data-value="white">white</button>
+                <button type="button" class="tool-chip" data-value="black">black</button>
+            </div>
+        </div>
+        <% } %>
+
+        <% if (tool.mode === 'rounded') { %>
+        <div class="tool-option">
+            <span class="tool-option-label">radius</span>
+            <div class="tool-chips" data-option="radius" data-default="16" data-custom-max="999" data-custom-step="1">
+                <% [2, 4, 8, 16, 32, 64].forEach(function(n) { %><button type="button" class="tool-chip" data-value="<%= n %>"><%= n %>px</button><% }); %>
+                <button type="button" class="tool-chip" data-value="custom">custom</button>
+                <input type="number" class="tool-custom" min="0" max="999" step="1" value="16" aria-label="custom radius in pixels" hidden>
+            </div>
+        </div>
+        <div class="tool-option">
+            <span class="tool-option-label">background</span>
+            <div class="tool-chips" data-option="background" data-default="transparent">
+                <button type="button" class="tool-chip" data-value="transparent">transparent</button>
+                <button type="button" class="tool-chip" data-value="white">white</button>
+                <button type="button" class="tool-chip" data-value="black">black</button>
+            </div>
+        </div>
+        <% } %>
+
+        <div class="tool-actions">
+            <button type="button" class="tool-button" data-role="cancel">cancel</button>
+            <button type="button" class="tool-button tool-button-primary fira-mono-bold" data-role="save">save as png</button>
+        </div>
+        <p class="tool-error" data-role="error" hidden></p>
+    </div>
+</div>
+
+<% if (tool.credit) { %>
+<p class="tool-credit">based on <a href="<%= tool.credit.url %>" target="_blank" rel="noopener"><%= tool.credit.name %></a>, originally by <%= tool.credit.author %> (<%= tool.credit.license %>).</p>
+<% } %>
+<script src="<%= basePath %>/javascript/tools.js?v=<%= assetVersion %>"></script>

@@ -1,0 +1,13 @@
+<h1 class="title"># tools</h1>
+<p class="content">a collection of useful tools, all in one place.</p>
+<div class="project-list">
+    <% tools.forEach(function(tool) { %>
+    <a class="project-card" href="<%= basePath %><%= tool.href || `/tools/${tool.slug}` %>">
+        <div class="project-card-title fira-mono-bold"><%= tool.title %></div>
+        <p class="project-card-description"><%= tool.description %></p>
+        <div class="project-card-tech">
+            <% tool.tags.forEach(function(t) { %><span class="tech-tag"><%= t %></span><% }); %>
+        </div>
+    </a>
+    <% }); %>
+</div>

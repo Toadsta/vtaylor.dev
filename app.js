@@ -73,7 +73,7 @@ app.get('/tools', (req, res) => {
 });
 
 app.get('/tools/:slug', (req, res) => {
-    const tool = tools.find((t) => t.slug === req.params.slug);
+    const tool = tools.find((t) => t.slug === req.params.slug && !t.href);
     if (!tool) return renderError(res, 404, 'no such file or directory', req.path);
     res.render('base', { body: 'tool-detail', title: tool.title, assetVersion: Date.now(), tool });
 });

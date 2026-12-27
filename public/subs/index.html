@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Subscriptions</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Subs">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="4"/><path d="M8 15v-3M12 15V9M16 15v-4.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7.5h9M19 7.5h1M4 16.5h1M11 16.5h9"/><circle cx="16" cy="7.5" r="2.7"/><circle cx="8" cy="16.5" r="2.7"/></symbol>
+</svg>
+
+<header class="bar" id="bar">
+  <span class="bar-title" id="barTitle" aria-hidden="true"></span>
+  <button class="glass round" id="add" aria-label="Add subscription"><svg><use href="#i-plus"/></svg></button>
+</header>
+
+<main id="main"></main>
+
+<nav class="tabs glass" id="tabs" aria-label="Sections">
+  <span class="pill" aria-hidden="true"></span>
+  <button data-tab="overview"><svg><use href="#i-chart"/></svg>Overview</button>
+  <button data-tab="list"><svg><use href="#i-list"/></svg>All</button>
+  <button data-tab="settings"><svg><use href="#i-gear"/></svg>Settings</button>
+</nav>
+
+<dialog class="sheet" id="editor" aria-labelledby="editorTitle">
+  <form id="form" novalidate autocomplete="off">
+    <div class="sheet-head">
+      <button type="button" class="glass round" data-close aria-label="Cancel"><svg><use href="#i-close"/></svg></button>
+      <h2 id="editorTitle">New subscription</h2>
+      <button type="submit" class="round tinted" aria-label="Save"><svg><use href="#i-check"/></svg></button>
+    </div>
+    <div class="logo-edit">
+      <div id="logoPreview"></div>
+      <div class="chips">
+        <button type="button" data-logo="auto">Find logo</button>
+        <button type="button" data-logo="photo">Photo</button>
+        <button type="button" data-logo="none">Initial</button>
+      </div>
+      <input type="file" id="photo" accept="image/*" hidden>
+    </div>
+    <p class="error" id="error" role="alert" hidden></p>
+    <div class="card fields">
+      <label>Company<input name="name" maxlength="60" placeholder="Netflix" autocapitalize="words" enterkeyhint="next"></label>
+      <label id="siteRow">Website<input name="site" placeholder="Found from the name" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    </div>
+    <h3>Payment</h3>
+    <div class="card fields">
+      <label>Amount each time<input name="amount" inputmode="decimal" placeholder="0.00"></label>
+      <label>Taken
+        <select name="cycle">
+          <option value="1 week">Every week</option>
+          <option value="4 week">Every 4 weeks</option>
+          <option value="1 month">Every month</option>
+          <option value="3 month">Every 3 months</option>
+          <option value="6 month">Every 6 months</option>
+          <option value="1 year">Every 12 months</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <div class="field" id="customRow" hidden><span>Every</span>
+        <span class="pair"><input name="every" inputmode="numeric" maxlength="2" value="2" aria-label="Number">
+        <select name="unit" aria-label="Unit"><option value="week">weeks</option><option value="month" selected>months</option><option value="year">years</option></select></span>
+      </div>
+      <label>Payment date<input name="date" type="date"></label>
+      <div class="field result"><span>Works out as</span><output id="perMonth"></output></div>
+    </div>
+    <p class="note">Use the next payment date, or any past one. Later payments are worked out from it.</p>
+    <div class="card fields">
+      <label>Minimum term<input name="hasTerm" type="checkbox" class="switch" role="switch"></label>
+      <label id="termRow" hidden>Ends on<input name="termEnd" type="date"></label>
+    </div>
+    <div class="card" id="deleteCard" hidden><button type="button" class="row-btn danger" id="delete">Delete subscription</button></div>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="transfer" aria-labelledby="transferTitle">
+  <div class="sheet-head">
+    <button type="button" class="glass round" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    <h2 id="transferTitle"></h2><span class="round"></span>
+  </div>
+  <div id="transferBody"></div>
+</dialog>
+
+<div class="toast glass" id="toast" role="status"></div>
+<input type="file" id="restore" accept="application/json,.json" hidden>
+<script src="logic.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

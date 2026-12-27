@@ -42,7 +42,7 @@ for (const project of projects) {
     pages.push({ file: `projects/${project.slug}.html`, body: 'project-detail', title: project.title, locals: { project } });
 }
 
-for (const tool of tools) {
+for (const tool of tools.filter((t) => !t.href)) {
     pages.push({ file: `tools/${tool.slug}.html`, body: 'tool-detail', title: tool.title, locals: { tool } });
 }
 
