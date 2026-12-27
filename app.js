@@ -4,6 +4,7 @@ require('dotenv').config();
 const { loadContent, loadSingle } = require('./lib/content');
 const { errorPages } = require('./lib/errors');
 const { getTheme, THEMES } = require('./lib/themes');
+const { tools } = require('./lib/tools');
 
 const app = express();
 const port = process.env.PORT || 3000; // Default to 3000 if PORT is not set
@@ -65,6 +66,16 @@ app.get('/projects/:slug', (req, res) => {
     const project = projects.find((p) => p.slug === req.params.slug);
     if (!project) return renderError(res, 404, 'no such file or directory', req.path);
     res.render('base', { body: 'project-detail', title: project.title, assetVersion: Date.now(), project });
+});
+
+app.get('/tools', (req, res) => {
+    res.render('base', { body: 'tools', title: 'tools', assetVersion: Date.now(), tools });
+});
+
+app.get('/tools/:slug', (req, res) => {
+    const tool = tools.find((t) => t.slug === req.params.slug);
+    if (!tool) return renderError(res, 404, 'no such file or directory', req.path);
+    res.render('base', { body: 'tool-detail', title: tool.title, assetVersion: Date.now(), tool });
 });
 
 // Fun status-code pages, not tied to real server conditions since GitHub Pages

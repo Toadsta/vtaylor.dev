@@ -4,6 +4,7 @@ const path = require('path');
 const { loadContent, loadSingle } = require('./lib/content');
 const { errorPages } = require('./lib/errors');
 const { getTheme, THEMES } = require('./lib/themes');
+const { tools } = require('./lib/tools');
 
 const outDir = path.join(__dirname, 'dist');
 const viewsDir = path.join(__dirname, 'views');
@@ -25,6 +26,7 @@ const pages = [
     { file: 'about.html', body: 'about', title: 'about', locals: { pinnedPost, pinnedProject } },
     { file: 'blog.html', body: 'blog', title: 'blog', locals: { posts } },
     { file: 'projects.html', body: 'projects', title: 'projects', locals: { projects } },
+    { file: 'tools.html', body: 'tools', title: 'tools', locals: { tools } },
     { file: '404.html', body: 'error', title: '404 error', locals: { code: 404, message: 'no such file or directory' } },
 ];
 
@@ -38,6 +40,10 @@ for (const post of posts) {
 
 for (const project of projects) {
     pages.push({ file: `projects/${project.slug}.html`, body: 'project-detail', title: project.title, locals: { project } });
+}
+
+for (const tool of tools) {
+    pages.push({ file: `tools/${tool.slug}.html`, body: 'tool-detail', title: tool.title, locals: { tool } });
 }
 
 fs.rmSync(outDir, { recursive: true, force: true });
