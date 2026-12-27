@@ -122,3 +122,32 @@ video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 26px; ba
 
 @media (prefers-reduced-transparency: reduce) { .glass { background: var(--card); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
+
+/* Where it goes: donut + legend. Eight categorical slots, in this order, validated against both card colours. */
+.chart { padding: 20px 14px 10px;
+  --s1: light-dark(#257de0, #338ced); --s2: light-dark(#f47230, #e76624); --s3: light-dark(#00b894, #00a888);
+  --s4: light-dark(#f2a600, #d28e05); --s5: light-dark(#ee7fac, #e24d8b); --s6: light-dark(#008a17, #0aac23);
+  --s7: light-dark(#6a4ce2, #9887ef); --s8: light-dark(#ec4647, #eb6263); }
+.donut { position: relative; width: min(230px, 66vw); margin: 0 auto 16px; }
+.donut svg { width: 100%; height: auto; stroke: var(--card); stroke-width: 2px; stroke-linejoin: round; overflow: visible; }
+.donut path { fill: var(--c); cursor: pointer; transition: opacity .2s; }
+.donut.has-sel path:not(.on) { opacity: .3; }
+.donut-mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; padding: 0 24%; text-align: center; pointer-events: none; }
+.donut-mid b { font-size: 24px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.donut-mid small { color: var(--dim); font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px; border-radius: 14px; text-align: left; }
+.legend button[aria-pressed=true] { background: var(--fill); }
+.legend .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; background: var(--c); }
+.legend .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+.legend .pc { width: 3.2em; text-align: right; color: var(--dim); font-size: 15px; font-variant-numeric: tabular-nums; }
+.legend-wrap summary { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin: 0 auto 4px; width: max-content; padding: 0 16px; border-radius: 99px; color: var(--tint); font-weight: 600; font-size: 15px; cursor: pointer; list-style: none; }
+.legend-wrap summary::-webkit-details-marker { display: none; }
+.legend-wrap summary:active { background: var(--fill); }
+.legend-wrap summary svg { width: 18px; height: 18px; transition: rotate .25s; }
+.legend-wrap[open] summary svg { rotate: 180deg; }
+.legend-wrap[open] .legend { padding-top: 4px; border-top: .5px solid var(--line); }
+.pw-card { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pw-card small { color: var(--dim); font-size: 15px; }
+.pw-card b { font: 600 26px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; user-select: all; -webkit-user-select: all; }
+#pw[type=text] { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; }

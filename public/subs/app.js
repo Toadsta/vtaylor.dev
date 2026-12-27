@@ -64,22 +64,76 @@ function loadLogos(root) {
   });
 }
 
+// ---------- Where the money goes (donut) ----------
+// Every subscription gets a slice, biggest first. Eight validated colours, repeated past eight.
+// Neighbours always differ; where the ring wraps round, the last slice avoids clashing with the first.
+const breakdown = subs => subs.map(s => ({ id: s.id, name: s.name, value: L.monthly(s) })).sort((a, b) => b.value - a.value);
+function slotFor(i, n) {
+  const k = i % 8;
+  if (i === n - 1 && n > 1) { if (k === 0) return 2; if (k === 6) return 4; } // blue|blue and violet|blue are too alike
+  return k;
+}
+const pct = (v, total) => { const p = v / total * 100; return p < 1 ? '<1%' : `${Math.round(p)}%`; };
+function chartHTML(subs, total) {
+  if (subs.length < 2 || !(total > 0)) return '';           // one slice says nothing
+  const items = breakdown(subs), R = 96, r = 60;
+  const pt = (a, rad) => `${(100 + rad * Math.cos(a)).toFixed(2)} ${(100 + rad * Math.sin(a)).toFixed(2)}`;
+  let a = -Math.PI / 2;
+  const slices = items.map((it, i) => {
+    const a1 = a + it.value / total * Math.PI * 2, big = a1 - a > Math.PI ? 1 : 0;
+    const d = `M${pt(a, R)}A${R} ${R} 0 ${big} 1 ${pt(a1, R)}L${pt(a1, r)}A${r} ${r} 0 ${big} 0 ${pt(a, r)}Z`;
+    a = a1;
+    return { ...it, d, c: `var(--s${slotFor(i, items.length) + 1})` };
+  });
+  const label = slices.map(s => `${s.name} ${pct(s.value, total)}`).join(', ');
+  return `<h3>Where it goes</h3><div class="card chart" data-count="${subs.length}">
+    <div class="donut">
+      <svg viewBox="0 0 200 200" role="img" aria-label="Monthly cost by subscription: ${esc(label)}">${slices.map(s =>
+        `<path d="${s.d}" style="--c:${s.c}" data-slice="${esc(s.id)}"><title>${esc(s.name)}: ${money(s.value)} per month, ${pct(s.value, total)}</title></path>`).join('')}</svg>
+      <div class="donut-mid" aria-hidden="true"></div>
+    </div>
+    <details class="legend-wrap"${legendOpen ? ' open' : ''}>
+      <summary><span>${legendOpen ? 'Hide' : 'Show'} all ${slices.length}</span><svg><use href="#i-chevron"/></svg></summary>
+      <div class="legend">${slices.map(s =>
+      `<button type="button" data-slice="${esc(s.id)}" aria-pressed="false" data-name="${esc(s.name)}" data-amt="${esc(money(s.value))}" data-pc="${esc(pct(s.value, total))}">
+        <span class="sw" style="--c:${s.c}"></span><span class="nm">${esc(s.name)}</span><span class="amt">${money(s.value)}</span><span class="pc">${pct(s.value, total)}</span></button>`).join('')}</div>
+    </details>
+  </div>`;
+}
+let chartSel = null, legendOpen = false;          // kept across re-renders
+function selectSlice(id) {
+  const chart = $('#main .chart'); if (!chart) return;
+  chartSel = id && chart.querySelector(`.legend [data-slice="${CSS.escape(id)}"]`) ? id : null;
+  chart.querySelector('.donut').classList.toggle('has-sel', !!chartSel);
+  chart.querySelectorAll('[data-slice]').forEach(el => {
+    const on = el.dataset.slice === chartSel;
+    el.classList.toggle('on', on);
+    if (el.tagName === 'BUTTON') el.setAttribute('aria-pressed', on);
+  });
+  const b = chartSel && chart.querySelector(`.legend [data-slice="${CSS.escape(chartSel)}"]`), n = +chart.dataset.count;
+  chart.querySelector('.donut-mid').innerHTML = b
+    ? `<small>${esc(b.dataset.name)}</small><b>${esc(b.dataset.amt)}</b><small>${esc(b.dataset.pc)} of the total</small>`
+    : `<b>${n}</b><small>subscriptions</small>`;
+}
+
 // ---------- Screens ----------
 const row = (s, sub, end) => `<button class="row" data-edit="${esc(s.id)}">${logoHTML(s)}<span class="mid"><b>${esc(s.name)}</b><small>${sub}</small></span><span class="end">${end}</span></button>`;
+const allExcludedHTML = `<div class="card empty"><h3>Nothing to show</h3><p>Every subscription is excluded from the overview. Turn the setting off on one to see it here.</p></div>`;
 const emptyHTML = `<div class="card empty"><h3>No subscriptions yet</h3><p>Add the first one to see what you pay each month.</p><button class="btn" data-add>Add subscription</button></div>`;
 
 const screens = {
   overview() {
-    const subs = live(), now = L.today(), end = L.addDays(now, 30);
+    const subs = live().filter(s => !s.excluded), now = L.today(), end = L.addDays(now, 30);
     const ios = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
     const tip = ios ? `<div class="card tip"><b>Add this to your Home Screen first</b>Tap Share, then Add to Home Screen. The installed app keeps its own data, separate from Safari.</div>` : '';
-    if (!subs.length) return tip + emptyHTML;
+    if (!subs.length) return tip + (live().length ? allExcludedHTML : emptyHTML);
     const total = L.totalMonthly(subs);
     const due = subs.flatMap(s => L.paymentsBetween(s, now, end).map(d => ({ s, d }))).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
     const terms = subs.filter(s => s.termEnd && s.termEnd >= now).sort((a, b) => a.termEnd < b.termEnd ? -1 : 1);
     return `${tip}<div class="card total"><p>Per month</p><p class="big">${money(total)}</p>
       <dl><div><dt>Per year</dt><dd>${money(total * 12)}</dd></div>
       <div><dt>Due in the next 30 days</dt><dd>${money(due.reduce((t, x) => t + x.s.amount, 0))}</dd></div></dl></div>
+      ${chartHTML(subs, total)}
       <h3>Next payments</h3><div class="card">${due.length ? due.slice(0, 6).map(({ s, d }) =>
         row(s, `<span class="${L.daysBetween(now, d) <= 3 ? 'soon' : ''}">${when(d)}</span>, ${niceDate(d)}`, money(s.amount))).join('') : '<p class="note" style="margin:18px">Nothing due in the next 30 days.</p>'}</div>
       ${terms.length ? `<h3>Minimum terms</h3><div class="card">${terms.map(s => row(s, `Ends ${niceDate(s.termEnd, true)}`, `<small>${when(s.termEnd)}</small>`)).join('')}</div>` : ''}`;
@@ -91,7 +145,7 @@ const screens = {
     const by = { next: (a, b) => next.get(a.id) < next.get(b.id) ? -1 : 1, cost: (a, b) => L.monthly(b) - L.monthly(a), name: (a, b) => a.name.localeCompare(b.name) };
     subs.sort(by[settings.sort] || by.next);
     return `<div class="card fields" style="margin-bottom:16px"><label>Sort by<select data-set="sort">${opts({ next: 'Next payment', cost: 'Monthly cost', name: 'Name' }, settings.sort)}</select></label></div>
-      <div class="card">${subs.map(s => row(s, `${s.unit === 'month' && s.every === 1 ? 'Monthly' : `${money(s.amount)} ${L.cycleLabel(s).toLowerCase()}`}<br>Next ${niceDate(next.get(s.id), next.get(s.id).slice(0, 4) !== now.slice(0, 4))}`,
+      <div class="card">${subs.map(s => row(s, `${s.unit === 'month' && s.every === 1 ? 'Monthly' : `${money(s.amount)} ${L.cycleLabel(s).toLowerCase()}`}<br>Next ${niceDate(next.get(s.id), next.get(s.id).slice(0, 4) !== now.slice(0, 4))}${s.excluded ? ' · Not in overview' : ''}`,
         `<b>${money(L.monthly(s))}</b><small>per month</small>`)).join('')}</div>`;
   },
   settings() {
@@ -101,7 +155,7 @@ const screens = {
         <label>Currency<select data-set="currency">${opts({ GBP: 'Pounds (£)', EUR: 'Euros (€)', USD: 'US dollars ($)' }, settings.currency)}</select></label></div>
       <h3>Move to another device</h3>
       <div class="card"><button class="row-btn" data-do="send">Show transfer code</button><button class="row-btn" data-do="receive">Scan or paste a code</button></div>
-      <p class="note">A code holds everything except photos you added. Anyone who has it can read your list.</p>
+      <p class="note">Codes are locked with a one-time password, shown with the code. They hold everything except photos you added.</p>
       <div class="card"><button class="row-btn" data-do="backup">Save a backup file</button><button class="row-btn" data-do="restore">Restore from a file</button></div>
       <p class="note">Your data is only on this device. Deleting the app deletes it, so save a backup now and then. To find logos, the app sends company web addresses to Google and DuckDuckGo.</p>`;
   }
@@ -117,6 +171,7 @@ function render() {
     if (b.dataset.tab === tab) { b.setAttribute('aria-current', 'page'); $('#tabs').style.setProperty('--i', i); } else b.removeAttribute('aria-current');
   });
   loadLogos($('#main'));
+  selectSlice(chartSel);
 }
 function applyTheme() {
   const r = document.documentElement;
@@ -167,7 +222,7 @@ function openEditor(id) {
     F.amount.value = (s.amount / 100).toFixed(2);
     F.cycle.value = `${s.every} ${s.unit}`;
     if (!F.cycle.value) { F.cycle.value = 'custom'; F.every.value = s.every; F.unit.value = s.unit; }
-    F.date.value = L.nextPayment(s, L.today()); F.hasTerm.checked = !!s.termEnd; F.termEnd.value = s.termEnd;
+    F.date.value = L.nextPayment(s, L.today()); F.hasTerm.checked = !!s.termEnd; F.termEnd.value = s.termEnd; if (F.excluded) F.excluded.checked = !!s.excluded;
     editing.shownDate = F.date.value;
   }
   syncForm(); drawLogo(); $('#editor').showModal(); $('#editor').scrollTop = 0;
@@ -210,7 +265,7 @@ form.addEventListener('submit', async e => {
   const sameCycle = editing && editing.every === c.every && editing.unit === c.unit;
   const date = sameCycle && F.date.value === editing.shownDate ? editing.date : F.date.value;
   const s = { id: editing?.id || newId(), updatedAt: Date.now(), deleted: false, name, domain: formDomain(), img: logo.mode === 'photo' ? logo.img : '',
-    amount, ...c, date, termEnd: F.hasTerm.checked ? F.termEnd.value : '' };
+    amount, ...c, date, termEnd: F.hasTerm.checked ? F.termEnd.value : '', excluded: F.excluded ? F.excluded.checked : !!editing?.excluded };
   if (await save([s])) { $('#editor').close(); toast(editing ? 'Changes saved' : `${name} added`); navigator.storage?.persist?.(); }
 });
 $('#delete').addEventListener('click', async () => {
@@ -223,16 +278,44 @@ let stopCamera = () => {};
 const QR_LIMIT = 1500; // longer codes get too dense to scan from a phone screen
 function openTransfer(title, html) { $('#transferTitle').textContent = title; $('#transferBody').innerHTML = html; $('#transfer').showModal(); }
 
+// Asks for a password inside the transfer sheet, then hands it to onUnlock. Wrong passwords stay on the sheet.
+function askPassword({ title, intro, secret, onUnlock }) {
+  openTransfer(title, `<form id="pwForm" novalidate><p class="note">${intro}</p>
+    <div class="card fields"><label>Password<input id="pw" ${secret
+      ? 'type="password" autocomplete="current-password"'
+      : 'type="text" placeholder="ABCD-EFGH" maxlength="12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"'}></label></div>
+    <div class="btns"><button class="btn" id="unlock">Unlock</button></div></form>`);
+  const input = $('#pw'), btn = $('#unlock');
+  setTimeout(() => input.focus(), 350);
+  $('#pwForm').onsubmit = async e => {
+    e.preventDefault();
+    const pw = secret ? input.value : L.cleanPassword(input.value);
+    if (!pw) return input.focus();
+    btn.disabled = true; btn.textContent = 'Unlocking…';
+    try { await onUnlock(pw); }
+    catch (err) {
+      if (!$('#pw')) return;                                   // sheet already closed
+      btn.disabled = false; btn.textContent = 'Unlock';
+      if (err.code === 'password') { toast('Wrong password'); input.select(); }
+      else toast(secret ? 'That backup could not be read' : 'That is not a complete transfer code');
+    }
+  };
+}
+
 const actions = {
   async send() {
     if (!live().length) return toast('Add a subscription first');
-    const code = await L.encode(records);
+    const password = L.makePassword();
+    const code = await L.encode(records, password);
     let picture = '<p class="note">Your list is too long for a QR code. Copy the text code instead.</p>';
     if (code.length <= QR_LIMIT) {
       const q = qrcode(0, 'L'); q.addData(code, 'Byte'); q.make();
       picture = `<div class="qr">${q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })}</div><p class="note">On the other device, open this app, then Settings, then Scan or paste a code. The normal Camera app will not work.</p>`;
     }
-    openTransfer('Transfer code', `${picture}<textarea readonly aria-label="Text code">${esc(code)}</textarea><div class="btns"><button class="btn" id="copy">Copy text code</button></div>`);
+    openTransfer('Transfer code', `${picture}
+      <div class="card pw-card"><small>Password</small><b>${esc(password)}</b></div>
+      <p class="note">Type this on the other device to unlock the code. It is new every time. If you send the code in a message, send the password some other way.</p>
+      <textarea readonly aria-label="Text code">${esc(code)}</textarea><div class="btns"><button class="btn" id="copy">Copy text code</button></div>`);
     $('#copy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Code copied'); } catch { $('#transferBody textarea').select(); toast('Press and hold the code to copy it'); } };
   },
   receive() {
@@ -243,16 +326,37 @@ const actions = {
     $('#useCode').onclick = () => receiveCode($('#pasted').value);
     $('#scan').onclick = startCamera;
   },
-  async backup() {
-    const file = new File([JSON.stringify({ app: 'subscriptions', version: 1, records }, null, 1)], `subscriptions-${L.today()}.json`, { type: 'application/json' });
-    if (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
-    }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  backup() {
+    openTransfer('Save a backup', `<form id="bkForm" novalidate>
+      <div class="card fields">
+        <label>Password<input id="bk1" type="password" autocomplete="new-password" placeholder="Optional"></label>
+        <label>Again<input id="bk2" type="password" autocomplete="new-password" placeholder="Optional"></label></div>
+      <p class="note">With a password, the file can only be opened by this app with that password. If you forget it, the backup cannot be recovered. Leave both empty to save without one.</p>
+      <div class="btns"><button class="btn" id="bkGo">Make backup</button></div></form>`);
+    $('#bkForm').onsubmit = async e => {
+      e.preventDefault();
+      const pw = $('#bk1').value, btn = $('#bkGo');
+      if (pw !== $('#bk2').value) return toast('The passwords do not match');
+      if (pw && pw.length < 8) return toast('Use at least 8 characters');
+      btn.disabled = true; btn.textContent = pw ? 'Encrypting…' : 'Preparing…';
+      const data = await L.makeBackup(records, pw || null);
+      const file = new File([JSON.stringify(data, null, 1)], `subscriptions-${L.today()}${pw ? '-locked' : ''}.json`, { type: 'application/json' });
+      // Sharing needs a fresh tap, and encrypting can take a moment, so offer the file on its own button.
+      $('#transferBody').innerHTML = `<p class="note">${pw ? 'Your encrypted backup is ready.' : 'Your backup is ready. It is not encrypted, so anyone who opens the file can read it.'}</p>
+        <div class="btns"><button class="btn" id="bkSave">Save file</button></div>`;
+      $('#bkSave').onclick = () => saveFile(file);
+    };
   },
   restore() { $('#restore').click(); }
 };
+async function saveFile(file) {
+  if (/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); $('#transfer').close(); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  $('#transfer').close();
+}
 async function bringIn(incoming) {
   const m = L.merge(records, incoming);
   if (m.save.length && !(await save(m.save))) return;
@@ -261,13 +365,22 @@ async function bringIn(incoming) {
   toast(bits.join(', ') || 'Already up to date');
 }
 async function receiveCode(text) {
+  if (L.isLocked(text)) {
+    stopCamera();
+    askPassword({ title: 'Unlock code', intro: 'Type the password shown under the code on the other device.',
+      onUnlock: async pw => bringIn(await L.decode(text, pw)) });
+    return true;
+  }
   let list; try { list = await L.decode(text); } catch { toast('That is not a complete transfer code'); return false; }
   await bringIn(list); return true;
 }
 $('#restore').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  let d; try { d = JSON.parse(await f.text()); if (d.app !== 'subscriptions' || !Array.isArray(d.records)) throw 0; } catch { return toast('That is not a backup from this app'); }
-  await bringIn(d.records);
+  let d; try { d = JSON.parse(await f.text()); if (d.app !== 'subscriptions' || !(Array.isArray(d.records) || L.backupLocked(d))) throw 0; }
+  catch { return toast('That is not a backup from this app'); }
+  if (L.backupLocked(d)) return askPassword({ title: 'Unlock backup', intro: 'This backup is encrypted. Type the password you chose when you saved it.', secret: true,
+    onUnlock: async pw => bringIn(await L.readBackup(d, pw)) });
+  await bringIn(await L.readBackup(d));
 });
 async function startCamera() {
   const v = $('#transferBody video'); let stream, on = true;
@@ -306,6 +419,23 @@ $('#main').addEventListener('input', e => {
   const k = e.target.dataset.set; if (!k) return;
   settings[k] = k === 'clear' ? +e.target.value : e.target.value; saveSettings(); applyTheme();
   if (k !== 'clear') render();
+});
+// The breakdown list under the donut opens and closes; remember which, since render() rebuilds the screen.
+$('#main').addEventListener('toggle', e => {
+  if (!e.target.matches?.('.legend-wrap')) return;
+  legendOpen = e.target.open;
+  e.target.querySelector('summary span').textContent = `${legendOpen ? 'Hide' : 'Show'} all ${e.target.querySelectorAll('.legend button').length}`;
+}, true);
+// Tap a slice or legend row to see its share; tap again to clear. Mouse hover previews it.
+$('#main').addEventListener('click', e => {
+  const el = e.target.closest('[data-slice]'); if (el) selectSlice(el.dataset.slice === chartSel ? null : el.dataset.slice);
+});
+$('#main').addEventListener('pointerover', e => {
+  if (e.pointerType !== 'mouse') return;
+  const el = e.target.closest('.donut [data-slice]'); if (el) selectSlice(el.dataset.slice);
+});
+$('#main').addEventListener('pointerout', e => {
+  if (e.pointerType === 'mouse' && e.target.closest('.donut [data-slice]') && !e.relatedTarget?.closest?.('.donut [data-slice]')) selectSlice(null);
 });
 addEventListener('scroll', () => $('#bar').classList.toggle('stuck', scrollY > 30), { passive: true });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

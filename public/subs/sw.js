@@ -1,5 +1,5 @@
 /* Serves the saved copy straight away (so it works offline), then refreshes it for next time. */
-const SHELL = 'subs-shell-v1', LOGOS = 'subs-logos-v1';
+const SHELL = 'subs-shell-v6', LOGOS = 'subs-logos-v1';
 const FILES = ['./', 'index.html', 'style.css', 'logic.js', 'app.js', 'vendor/qrcode.js', 'vendor/jsQR.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const LOGO_HOSTS = ['www.google.com', 'icons.duckduckgo.com'];

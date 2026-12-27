@@ -100,7 +100,7 @@
     if (!name || !Number.isInteger(r.amount) || r.amount <= 0 || r.amount >= 1e9 || !UNITS.includes(r.unit) ||
       !Number.isInteger(r.every) || r.every < 1 || r.every > 99 || !isDate(r.date)) return null;
     const out = { id: r.id, updatedAt, deleted: false, name, domain: cleanDomain(r.domain), amount: r.amount,
-      every: r.every, unit: r.unit, date: r.date, termEnd: isDate(r.termEnd) ? r.termEnd : '' };
+      every: r.every, unit: r.unit, date: r.date, termEnd: isDate(r.termEnd) ? r.termEnd : '', excluded: r.excluded === true };
     if (typeof r.img === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r.img)) out.img = r.img;
     else if (r.img === '') out.img = '';
     return out;
@@ -124,26 +124,87 @@
     return { save, added, updated, removed };
   }
 
-  const PREFIX = 'SUBS1.';
+  // SUBS1. = compressed, readable by anyone. SUBS2. = compressed, then encrypted with a one-time password.
+  const PREFIX = 'SUBS1.', LOCKED = 'SUBS2.';
   const b64 = u => { let s = ''; for (const c of u) s += String.fromCharCode(c); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   const unb64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
   const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  const deflate = bytes => pipe(bytes, new CompressionStream('deflate-raw'));
+  const inflate = bytes => pipe(bytes, new DecompressionStream('deflate-raw'));
 
-  async function encode(records) {
-    const rows = records.map(r => r.deleted ? [r.id, r.updatedAt] :
-      [r.id, r.updatedAt, r.name, r.domain, r.amount, r.every, UNITS.indexOf(r.unit), r.date, r.termEnd]);
-    return PREFIX + b64(await pipe(new TextEncoder().encode(JSON.stringify(rows)), new CompressionStream('deflate-raw')));
+  // ---------- Encryption: PBKDF2-SHA256 (600k rounds) -> AES-256-GCM ----------
+  // GCM checks integrity, so a wrong password or an edited code fails instead of giving junk.
+  const ROUNDS = 600000, SALT = 16, IV = 12;
+  const WrongPassword = () => Object.assign(new Error('Wrong password'), { code: 'password' });
+  async function keyFrom(password, salt) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ROUNDS }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
-  async function decode(text) {
-    const t = String(text).replace(/\s+/g, '');
-    if (!t.startsWith(PREFIX)) throw new Error('Not a transfer code');
-    const rows = JSON.parse(new TextDecoder().decode(await pipe(unb64(t.slice(PREFIX.length)), new DecompressionStream('deflate-raw'))));
+  async function seal(bytes, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(SALT)), iv = crypto.getRandomValues(new Uint8Array(IV));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyFrom(password, salt), bytes));
+    const out = new Uint8Array(SALT + IV + ct.length); out.set(salt); out.set(iv, SALT); out.set(ct, SALT + IV);
+    return out;
+  }
+  async function unseal(bytes, password) {
+    if (bytes.length < SALT + IV + 16) throw new Error('Not a transfer code');
+    const salt = bytes.slice(0, SALT), iv = bytes.slice(SALT, SALT + IV);
+    try { return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await keyFrom(password, salt), bytes.slice(SALT + IV))); }
+    catch { throw WrongPassword(); }
+  }
+
+  // One-time transfer password: 8 characters with no look-alikes (0/O, 1/I/L), shown as ABCD-EFGH.
+  const PW_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  function makePassword() {
+    let out = '';
+    while (out.length < 8) for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 248 && out.length < 8) out += PW_CHARS[b % 31];
+    return out.slice(0, 4) + '-' + out.slice(4);
+  }
+  // Forgiving about case, spaces and dashes when it is typed back in.
+  const cleanPassword = t => String(t).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{4})(.{4})$/, '$1-$2');
+
+  async function encode(records, password) {
+    const rows = records.map(r => r.deleted ? [r.id, r.updatedAt] :
+      [r.id, r.updatedAt, r.name, r.domain, r.amount, r.every, UNITS.indexOf(r.unit), r.date, r.termEnd, r.excluded ? 1 : 0]);
+    const packed = await deflate(new TextEncoder().encode(JSON.stringify(rows)));
+    return password ? LOCKED + b64(await seal(packed, password)) : PREFIX + b64(packed);
+  }
+  const tidy = text => String(text).replace(/\s+/g, '');
+  const isLocked = text => tidy(text).startsWith(LOCKED);
+  async function decode(text, password) {
+    const t = tidy(text);
+    let packed;
+    if (t.startsWith(LOCKED)) {
+      if (!password) throw WrongPassword();
+      let raw; try { raw = unb64(t.slice(LOCKED.length)); } catch { throw new Error('Not a transfer code'); }
+      packed = await unseal(raw, password);
+    } else if (t.startsWith(PREFIX)) packed = unb64(t.slice(PREFIX.length));
+    else throw new Error('Not a transfer code');
+    const rows = JSON.parse(new TextDecoder().decode(await inflate(packed)));
     if (!Array.isArray(rows)) throw new Error('Not a transfer code');
     return rows.map(a => a.length === 2 ? { id: a[0], updatedAt: a[1], deleted: true } :
-      { id: a[0], updatedAt: a[1], name: a[2], domain: a[3], amount: a[4], every: a[5], unit: UNITS[a[6]], date: a[7], termEnd: a[8] });
+      { id: a[0], updatedAt: a[1], name: a[2], domain: a[3], amount: a[4], every: a[5], unit: UNITS[a[6]], date: a[7], termEnd: a[8], excluded: a[9] === 1 });
+  }
+
+  // Backup files. Version 1 is plain JSON; version 2 holds the same JSON, compressed and encrypted with your password.
+  async function makeBackup(records, password) {
+    if (!password) return { app: 'subscriptions', version: 1, records };
+    const packed = await deflate(new TextEncoder().encode(JSON.stringify(records)));
+    return { app: 'subscriptions', version: 2, encrypted: b64(await seal(packed, password)) };
+  }
+  const backupLocked = d => d && d.app === 'subscriptions' && typeof d.encrypted === 'string';
+  async function readBackup(d, password) {
+    if (!d || d.app !== 'subscriptions') throw new Error('Not a backup');
+    if (Array.isArray(d.records)) return d.records;
+    if (!backupLocked(d)) throw new Error('Not a backup');
+    let raw; try { raw = unb64(d.encrypted); } catch { throw new Error('Not a backup'); }
+    const records = JSON.parse(new TextDecoder().decode(await inflate(await unseal(raw, password || ''))));
+    if (!Array.isArray(records)) throw new Error('Not a backup');
+    return records;
   }
 
   root.Logic = { today, addDays, addMonths, daysBetween, isDate, monthly, totalMonthly, nextPayment, paymentsBetween, cycleLabel,
-    parseAmount, cleanDomain, guessDomain, logoUrls, cleanRecord, merge, encode, decode };
+    parseAmount, cleanDomain, guessDomain, logoUrls, cleanRecord, merge, encode, decode, isLocked,
+    makePassword, cleanPassword, makeBackup, backupLocked, readBackup };
   if (typeof module !== 'undefined') module.exports = root.Logic;
 })(typeof self !== 'undefined' ? self : globalThis);
