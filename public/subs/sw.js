@@ -1,7 +1,7 @@
 /* Serves the saved copy straight away (so it works offline), then refreshes it for next time. */
-const SHELL = 'subs-shell-v7', LOGOS = 'subs-logos-v1';
+const SHELL = 'subs-shell-v21', LOGOS = 'subs-logos-v1';
 const FILES = ['./', 'index.html', 'style.css', 'logic.js', 'app.js', 'vendor/qrcode.js', 'vendor/jsQR.js',
-  'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'manifest.webmanifest', 'icons/icon-180.png', 'icons/banks/tesco.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const LOGO_HOSTS = ['www.google.com', 'icons.duckduckgo.com'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));

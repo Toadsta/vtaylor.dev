@@ -64,6 +64,23 @@ function loadLogos(root) {
   });
 }
 
+// ---------- Bank cards ("Paid from") ----------
+// A card in the bank's colour with its logo in the corner (falls back to the initial).
+// Simplified white marks for cards whose web logo doesn't match the card itself.
+const MARKS = {
+  monzo: '<svg viewBox="0 0 24 20" class="mark-monzo"><path d="M0 4.2 4.2 0l7.8 7.8L19.8 0 24 4.2V20h-5.2V9.6L12 16.4 5.2 9.6V20H0z"/></svg>',
+  tesco: '<img src="icons/banks/tesco.png" class="mark-img mark-tesco" alt="">',      // white Tesco Bank logo, transparent
+  zopa: '<svg viewBox="0 0 40 14" class="mark-zopa"><text x="0" y="10.5" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="700" font-size="13" letter-spacing="-.3">zopa</text></svg>'
+};
+function cardHTML(key, cls = '') {
+  const b = L.BANKS[key]; if (!b) return '';
+  if (/mark/.test(b.style) && MARKS[key]) return `<span class="bank-card ${b.style} ${cls}" style="--bank:${b.colour}" aria-hidden="true">${MARKS[key]}</span>`;
+  const letter = esc([...b.name][0].toUpperCase());
+  const domain = /nologo/.test(b.style) ? '' : b.domain;
+  return `<span class="bank-card ${b.style} ${cls}" style="--bank:${b.colour}" aria-hidden="true"><span class="logo bank-logo ${b.style}" data-domain="${esc(domain)}">${letter}</span></span>`;
+}
+const bankLabel = (key, account) => L.BANKS[key] ? [L.BANKS[key].name, account].filter(Boolean).join(' · ') : '';
+
 // ---------- Where the money goes (donut) ----------
 // Every subscription gets a slice, biggest first. Eight validated colours, repeated past eight.
 // Neighbours always differ; where the ring wraps round, the last slice avoids clashing with the first.
@@ -117,6 +134,8 @@ function selectSlice(id) {
 }
 
 // ---------- Screens ----------
+// In the All list each row sits on top of a red Delete button that a left swipe uncovers.
+const swipeRow = (s, sub, end) => `<div class="swipe" data-id="${esc(s.id)}"><button type="button" class="swipe-del" tabindex="-1" aria-hidden="true"><span>Delete</span></button>${row(s, sub, end)}</div>`;
 const row = (s, sub, end) => `<button class="row" data-edit="${esc(s.id)}">${logoHTML(s)}<span class="mid"><b>${esc(s.name)}</b><small>${sub}</small></span><span class="end">${end}</span></button>`;
 const allExcludedHTML = `<div class="card empty"><h3>Nothing to show</h3><p>Every subscription is excluded from the overview. Turn the setting off on one to see it here.</p></div>`;
 const emptyHTML = `<div class="card empty"><h3>No subscriptions yet</h3><p>Add the first one to see what you pay each month.</p><button class="btn" data-add>Add subscription</button></div>`;
@@ -143,10 +162,28 @@ const screens = {
     if (!subs.length) return emptyHTML;
     const next = new Map(subs.map(s => [s.id, L.nextPayment(s, now)]));
     const by = { next: (a, b) => next.get(a.id) < next.get(b.id) ? -1 : 1, cost: (a, b) => L.monthly(b) - L.monthly(a), name: (a, b) => a.name.localeCompare(b.name) };
-    subs.sort(by[settings.sort] || by.next);
-    return `<div class="card fields" style="margin-bottom:16px"><label>Sort by<select data-set="sort">${opts({ next: 'Next payment', cost: 'Monthly cost', name: 'Name' }, settings.sort)}</select></label></div>
-      <div class="card">${subs.map(s => row(s, `${s.unit === 'month' && s.every === 1 ? 'Monthly' : `${money(s.amount)} ${L.cycleLabel(s).toLowerCase()}`}<br>Next ${niceDate(next.get(s.id), next.get(s.id).slice(0, 4) !== now.slice(0, 4))}${s.excluded ? ' · Not in overview' : ''}`,
-        `<b>${money(L.monthly(s))}</b><small>per month</small>`)).join('')}</div>`;
+    const noteLine = s => s.notes ? `<span class="note-line">${esc(s.notes.split('\n')[0])}</span>` : '';
+    const item = (s, showPaid) => swipeRow(s, `${noteLine(s)}${s.unit === 'month' && s.every === 1 ? 'Monthly' : `${money(s.amount)} ${L.cycleLabel(s).toLowerCase()}`}<br>Next ${niceDate(next.get(s.id), next.get(s.id).slice(0, 4) !== now.slice(0, 4))}${s.excluded ? ' · Not in overview' : ''}${showPaid && L.BANKS[s.bank] ? `<span class="paid">${cardHTML(s.bank, 'mini')}${esc(bankLabel(s.bank, s.account))}</span>` : ''}`,
+      `<b>${money(L.monthly(s))}</b><small>per month</small>`);
+    const sortBox = `<div class="card fields" style="margin-bottom:16px"><label>Sort by<select data-set="sort">${opts({ next: 'Next payment', cost: 'Monthly cost', name: 'Name', account: 'Payment method' }, settings.sort)}</select></label></div>`;
+    if (settings.sort !== 'account') {
+      subs.sort(by[settings.sort] || by.next);
+      return `${sortBox}<div class="card">${subs.map(s => item(s, true)).join('')}</div>`;
+    }
+    // Payment method: one section per bank + name, A to Z, each by next payment; ones without a method go last.
+    const groups = new Map();
+    for (const s of subs.sort(by.next)) {
+      const key = L.BANKS[s.bank] ? `${s.bank}|${s.account || ''}` : '';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(s);
+    }
+    const label = k => k ? bankLabel(...k.split('|')) : '';
+    const keys = [...groups.keys()].sort((a, b) => !a ? 1 : !b ? -1 : label(a).localeCompare(label(b)));
+    return sortBox + keys.map(k => {
+      const list = groups.get(k), total = L.totalMonthly(list);
+      return `<h3 class="group-head">${k ? cardHTML(k.split('|')[0]) : '<span class="bank-card none"></span>'}<span class="g-name">${k ? esc(label(k)) : 'No payment method'}</span><span class="g-total">${money(total)}<small>/month</small></span></h3>
+        <div class="card">${list.map(s => item(s, false)).join('')}</div>`;
+    }).join('');
   },
   settings() {
     return `<div class="card fields">
@@ -157,13 +194,14 @@ const screens = {
       <div class="card"><button class="row-btn" data-do="send">Show transfer code</button><button class="row-btn" data-do="receive">Scan or paste a code</button></div>
       <p class="note">Codes are locked with a one-time password, shown with the code. They hold everything except photos you added.</p>
       <div class="card"><button class="row-btn" data-do="backup">Save a backup file</button><button class="row-btn" data-do="restore">Restore from a file</button></div>
-      <p class="note">Your data is only on this device. Deleting the app deletes it, so save a backup now and then. To find logos, the app sends company web addresses to Google and DuckDuckGo.</p>`;
+      <p class="note">Your data is only on this device. Deleting the app deletes it, so save a backup now and then. To find logos, the app sends company and bank web addresses to Google and DuckDuckGo.</p>`;
   }
 };
 const opts = (o, sel) => Object.entries(o).map(([v, t]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${t}</option>`).join('');
 const TITLES = { overview: 'Overview', list: 'Subscriptions', settings: 'Settings' };
 
 function render() {
+  swipeOpen = null;
   $('#main').innerHTML = `<h1>${TITLES[tab]}</h1>${screens[tab]()}`;
   $('#barTitle').textContent = TITLES[tab];
   $('#add').hidden = tab === 'settings';
@@ -180,10 +218,17 @@ function applyTheme() {
   $('meta[name=theme-color]').content = getComputedStyle(r).backgroundColor;
 }
 let toastTimer;
-function toast(t) {
+function toast(t, action) {
   const el = $('#toast'); (document.querySelector('dialog[open]') || document.body).append(el);
-  el.textContent = t; el.offsetWidth; el.classList.add('on');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 2800);
+  el.textContent = t;
+  if (action) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = action.label;
+    b.onclick = () => { el.classList.remove('on'); action.run(); };
+    el.append(b);
+  }
+  el.classList.toggle('has-act', !!action);
+  el.offsetWidth; el.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), action ? 5000 : 2800);
 }
 
 // ---------- Add and edit ----------
@@ -210,6 +255,13 @@ function syncForm() {
   $('#perMonth').textContent = amount && c.every ? `${money(L.monthly({ amount, ...c }))} per month` : 'Add an amount';
   F.site.placeholder = L.guessDomain(F.name.value) || 'Found from the name';
 }
+let bankSel = '';
+function syncBank() {
+  const val = $('#bankVal'); if (!val) return;                 // older cached page without the section
+  val.innerHTML = L.BANKS[bankSel] ? `${cardHTML(bankSel)}<span>${esc(L.BANKS[bankSel].name)}</span>` : '<span class="dim">None</span>';
+  $('#acctRow').hidden = !L.BANKS[bankSel];
+  loadLogos(val);
+}
 function openEditor(id) {
   const s = editing = records.find(r => r.id === id && !r.deleted) || null;
   form.reset(); $('#error').hidden = true; shownLogo = null;
@@ -225,7 +277,9 @@ function openEditor(id) {
     F.date.value = L.nextPayment(s, L.today()); F.hasTerm.checked = !!s.termEnd; F.termEnd.value = s.termEnd; if (F.excluded) F.excluded.checked = !!s.excluded;
     editing.shownDate = F.date.value;
   }
-  syncForm(); drawLogo(); $('#editor').showModal(); $('#editor').scrollTop = 0;
+  bankSel = L.BANKS[s?.bank] ? s.bank : ''; if (F.account) F.account.value = bankSel ? s.account || '' : '';
+  if (F.notes) F.notes.value = s?.notes || '';
+  syncForm(); drawLogo(); syncBank(); $('#editor').showModal(); $('#editor').scrollTop = 0;
   if (!s) F.name.focus({ preventScroll: true });
 }
 form.addEventListener('input', () => { syncForm(); clearTimeout(logoTimer); logoTimer = setTimeout(drawLogo, 500); });
@@ -265,12 +319,48 @@ form.addEventListener('submit', async e => {
   const sameCycle = editing && editing.every === c.every && editing.unit === c.unit;
   const date = sameCycle && F.date.value === editing.shownDate ? editing.date : F.date.value;
   const s = { id: editing?.id || newId(), updatedAt: Date.now(), deleted: false, name, domain: formDomain(), img: logo.mode === 'photo' ? logo.img : '',
-    amount, ...c, date, termEnd: F.hasTerm.checked ? F.termEnd.value : '', excluded: F.excluded ? F.excluded.checked : !!editing?.excluded };
+    amount, ...c, date, termEnd: F.hasTerm.checked ? F.termEnd.value : '', excluded: F.excluded ? F.excluded.checked : !!editing?.excluded,
+    bank: $('#bankVal') ? bankSel : editing?.bank || '', account: $('#bankVal') ? (bankSel && F.account.value.trim().slice(0, 30)) || '' : editing?.account || '',
+    notes: F.notes ? F.notes.value.trim().slice(0, 500) : editing?.notes || '' };
   if (await save([s])) { $('#editor').close(); toast(editing ? 'Changes saved' : `${name} added`); navigator.storage?.persist?.(); }
 });
 $('#delete').addEventListener('click', async () => {
   if (!confirm(`Delete ${editing.name}? This does not cancel it with the company.`)) return;
   if (await save([{ id: editing.id, updatedAt: Date.now(), deleted: true }])) { $('#editor').close(); toast('Deleted'); }
+});
+
+// ---------- Bank picker, like a payment-method list ----------
+// "Used before" offers each bank + name already on another subscription; below it, every bank, searchable.
+function bankItem(key, account, current) {
+  return `<button type="button" class="row bank-row" data-bank="${esc(key)}" data-account="${esc(account || '')}"${current ? ' aria-current="true"' : ''}>
+    ${key ? cardHTML(key) : '<span class="bank-card none"></span>'}<span class="mid"><b>${key ? esc(L.BANKS[key].name) : 'None'}</b>${account ? `<small>${esc(account)}</small>` : ''}</span>
+    ${current ? '<svg class="tick"><use href="#i-check"/></svg>' : ''}</button>`;
+}
+function drawBanks() {
+  const q = $('#bankSearch').value.trim().toLowerCase(), acct = F.account ? F.account.value.trim() : '';
+  const used = new Map();
+  live().forEach(s => { if (L.BANKS[s.bank] && s.id !== editing?.id) used.set(`${s.bank}|${s.account || ''}`, [s.bank, s.account || '']); });
+  const match = k => !q || L.BANKS[k].name.toLowerCase().includes(q) || k.includes(q.replace(/[^a-z0-9]/g, ''));
+  const usedList = [...used.values()].filter(([k, a]) => match(k) || a.toLowerCase().includes(q));
+  const all = Object.keys(L.BANKS).filter(k => k !== 'other' && match(k)).sort((a, b) => L.BANKS[a].name.localeCompare(L.BANKS[b].name));
+  if (!q || 'other'.includes(q)) all.push('other');
+  $('#bankList').innerHTML =
+    (q ? '' : `<div class="card">${bankItem('', '', !bankSel)}</div>`) +
+    (usedList.length ? `<h3>Used before</h3><div class="card">${usedList.map(([k, a]) => bankItem(k, a, k === bankSel && a === acct)).join('')}</div>` : '') +
+    (all.length ? `<h3>All banks and cards</h3><div class="card">${all.map(k => bankItem(k, '', k === bankSel && !usedList.some(([uk, ua]) => uk === k && ua === acct))).join('')}</div>`
+      : `<p class="note">No bank called "${esc(q)}". Choose Other and give it a name.</p>`);
+  loadLogos($('#bankList'));
+}
+$('#pickBank')?.addEventListener('click', () => {
+  $('#bankSearch').value = ''; drawBanks(); $('#banks').showModal(); $('#banks').scrollTop = 0;
+});
+$('#bankSearch')?.addEventListener('input', drawBanks);
+$('#bankList')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-bank]'); if (!b) return;
+  bankSel = b.dataset.bank;
+  if (b.dataset.account || !bankSel) F.account.value = b.dataset.account;     // a saved pair brings its name
+  syncBank(); $('#banks').close();
+  if (bankSel === 'other' && !F.account.value) F.account.focus({ preventScroll: true });
 });
 
 // ---------- Transfer ----------
@@ -405,6 +495,71 @@ async function startCamera() {
   })();
 }
 $('#transfer').addEventListener('close', () => { stopCamera(); $('#transferBody').innerHTML = ''; });
+
+// ---------- Swipe to delete (All list), like iOS ----------
+// Short swipe left: uncover Delete and stay open. Long swipe (past 60%): delete straight away.
+// Tapping anywhere closes an open row. Every delete can be undone from the message that follows.
+const OPEN = 88;
+let swipeOpen = null, drag = null, swallowUntil = 0;
+function setX(el, x, animate) {
+  const r = el.querySelector('.row'), d = el.querySelector('.swipe-del');
+  r.style.transition = d.style.transition = animate ? '' : 'none';
+  r.style.transform = x ? `translateX(${x}px)` : '';
+  d.style.width = x < 0 ? `${Math.max(OPEN, -x)}px` : '0';            // hidden at rest so no red shows at the rounded corners
+  el.classList.toggle('full', -x > el.offsetWidth * .6);
+  el.dataset.x = x;
+}
+function closeSwipe() { if (swipeOpen) { setX(swipeOpen, 0, true); swipeOpen = null; } }
+async function removeSub(id) {
+  const before = records.find(r => r.id === id && !r.deleted); if (!before) return;
+  if (await save([{ id, updatedAt: Date.now(), deleted: true }]))
+    toast(`${before.name} deleted`, { label: 'Undo', run: async () => { if (await save([{ ...before, updatedAt: Date.now() }])) toast(`${before.name} is back`); } });
+}
+function swipeDelete(el) {
+  swipeOpen = null;
+  setX(el, -el.offsetWidth, true);
+  el.style.height = `${el.offsetHeight}px`;
+  setTimeout(() => el.classList.add('gone'), 180);
+  setTimeout(() => removeSub(el.dataset.id), 420);
+}
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('#main .swipe');
+  if (swipeOpen && swipeOpen !== el) { closeSwipe(); swallowUntil = Date.now() + 500; }
+  if (!el || e.button || e.target.closest('.swipe-del')) return;
+  drag = { el, id: e.pointerId, x0: e.clientX, y0: e.clientY, base: el === swipeOpen ? -OPEN : 0, on: false };
+});
+document.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.on) {
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }   // it's a scroll
+    if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy)) return;
+    drag.on = true; drag.el.setPointerCapture(drag.id);
+  }
+  let x = drag.base + dx;
+  if (x > 0) x = x / 4;                                                             // a little give to the right
+  setX(drag.el, Math.min(x, 0), false);
+});
+function endDrag(e, cancelled) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const { el, on, base } = drag; drag = null;
+  if (!on) return;
+  swallowUntil = Date.now() + 500;
+  const x = cancelled ? base : +el.dataset.x;
+  if (-x > el.offsetWidth * .6) swipeDelete(el);
+  else if (-x > OPEN / 2) { setX(el, -OPEN, true); swipeOpen = el; }
+  else { setX(el, 0, true); if (swipeOpen === el) swipeOpen = null; }
+}
+document.addEventListener('pointerup', e => endDrag(e, false));
+document.addEventListener('pointercancel', e => endDrag(e, true));
+// Runs before the normal click handler: a swipe or a tap that closes a row should not open the editor.
+document.addEventListener('click', e => {
+  const del = e.target.closest('#main .swipe-del');
+  if (del) { e.stopPropagation(); swipeDelete(del.closest('.swipe')); return; }
+  const inOpen = swipeOpen && e.target.closest('.swipe') === swipeOpen;
+  if ((Date.now() < swallowUntil && e.target.closest('#main')) || inOpen) { e.stopPropagation(); e.preventDefault(); if (inOpen) closeSwipe(); swallowUntil = 0; }
+}, true);
+addEventListener('scroll', () => { if (swipeOpen && !drag) closeSwipe(); }, { passive: true });
 
 // ---------- Events ----------
 document.addEventListener('click', e => {

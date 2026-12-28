@@ -151,3 +151,61 @@ video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 26px; ba
 .pw-card small { color: var(--dim); font-size: 15px; }
 .pw-card b { font: 600 26px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; user-select: all; -webkit-user-select: all; }
 #pw[type=text] { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; }
+
+/* Swipe to delete in the All list */
+.swipe { position: relative; overflow: hidden; touch-action: pan-y; }
+.swipe.gone { height: 0 !important; transition: height .24s ease; }
+.swipe + .swipe .row::before { content: ""; position: absolute; top: 0; left: 71px; right: 18px; border-top: .5px solid var(--line); }
+.swipe .row { background: var(--card); transition: transform .32s cubic-bezier(.2, .9, .25, 1); -webkit-user-select: none; user-select: none; }
+.swipe .row:active { background: linear-gradient(var(--fill), var(--fill)) var(--card); }
+.swipe-del { position: absolute; top: 0; right: 0; bottom: 0; width: 0; overflow: hidden; white-space: nowrap; display: flex; align-items: center; justify-content: center; background: light-dark(#ff3b30, #ff453a); color: #fff; font-weight: 600; transition: width .32s cubic-bezier(.2, .9, .25, 1); }
+.swipe-del span { transition: translate .2s; }
+.swipe.full .swipe-del { justify-content: flex-start; padding-left: 26px; }
+.toast.has-act.on { pointer-events: auto; padding-right: 10px; }
+.toast-act { margin-left: 14px; padding: 6px 12px; border-radius: 99px; color: var(--tint); font-weight: 700; background: var(--fill); }
+
+/* "Paid from": bank cards and the picker */
+.bank-card { position: relative; flex: none; width: 46px; height: 30px; border-radius: 5px; overflow: hidden;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--bank) 75%, #fff), var(--bank) 65%);
+  box-shadow: inset 0 0 0 .5px #0003, 0 1px 2px #0002; }
+.bank-card::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 9px; height: 7px; border-radius: 2px; background: #ffffff8c; }
+.bank-card.none { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
+.bank-card.none::after { display: none; }
+/* The logo sits straight on the card: no white backing unless the bank is marked 'chip'. Before it loads, the initial shows. */
+.bank-logo { position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 4px; font-size: 10px; background: none; color: #fff; }
+.bank-logo::after { display: none; }
+.bank-logo img { padding: 0; background: none; object-fit: cover; border-radius: inherit; }
+.bank-logo.chip, .bank-logo.chip img { background: #fff; }
+.bank-logo.chip img { padding: 8%; object-fit: contain; }
+.bank-logo.round, .bank-logo.round img { border-radius: 50%; }
+.bank-card.mini { width: 26px; height: 17px; border-radius: 3px; }
+.bank-card.mini::after { right: 3px; bottom: 3px; width: 5px; height: 4px; border-radius: 1px; }
+.mini .bank-logo { left: 2.5px; top: 2.5px; width: 9px; height: 9px; border-radius: 2px; font-size: 6px; }
+.row .paid { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.pick { width: 100%; text-align: left; color: inherit; }
+.pick-val { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--tint); }
+.pick-val > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-val .dim { color: var(--dim); }
+.bank-search { width: 100%; min-height: 44px; margin: 4px 0 6px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--fill); font-size: 17px; -webkit-appearance: none; appearance: none; }
+.bank-row { min-height: 58px; }
+.bank-row[aria-current] b { color: var(--tint); }
+.bank-row .tick { color: var(--tint); flex: none; }
+.bank-logo:has(img.ok) { color: transparent; }
+.bank-card.flat { background: var(--bank); }
+.bank-logo.nologo { font-weight: 800; font-size: 12px; }
+.mini .bank-logo.nologo { font-size: 7px; }
+/* Drawn card marks, top-left like the other logos, sized to the card so they work at both sizes */
+.bank-card > svg, .bank-card > .mark-img { position: absolute; fill: #fff; stroke: none; height: auto; }
+.bank-card .mark-monzo { left: 9%; top: 14%; width: 22%; }
+.bank-card .mark-tesco { left: 9%; top: 16%; width: 56%; }
+.bank-card.mark::after { display: none; }
+.bank-card .mark-zopa { left: 9%; top: 14%; width: 42%; fill: #10231b; }
+/* Sort by payment method: a header per account */
+.group-head { display: flex; align-items: center; gap: 10px; font-size: 17px; }
+.group-head .g-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-head .g-total { font-size: 15px; font-weight: 600; color: var(--dim); font-variant-numeric: tabular-nums; }
+.group-head .g-total small { font-weight: 400; }
+.card + .group-head { margin-top: 26px; }
+/* Notes: a box in the editor, first line shown in the All list */
+.notes textarea { display: block; min-height: 96px; border-radius: 0; background: none; }
+.row .note-line { display: block; color: var(--text); opacity: .75; margin-bottom: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

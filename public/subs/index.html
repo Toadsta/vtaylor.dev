@@ -83,6 +83,11 @@
       <div class="field result"><span>Works out as</span><output id="perMonth"></output></div>
     </div>
     <p class="note">Use the next payment date, or any past one. Later payments are worked out from it.</p>
+    <h3>Paid from</h3>
+    <div class="card fields">
+      <button type="button" class="pick" id="pickBank"><span>Account</span><span class="pick-val" id="bankVal"></span></button>
+      <label id="acctRow" hidden>Name<input name="account" maxlength="30" placeholder="Optional, like Joint" autocapitalize="words"></label>
+    </div>
     <div class="card fields">
       <label>Minimum term<input name="hasTerm" type="checkbox" class="switch" role="switch"></label>
       <label id="termRow" hidden>Ends on<input name="termEnd" type="date"></label>
@@ -91,6 +96,8 @@
       <label>Exclude from overview<input name="excluded" type="checkbox" class="switch" role="switch"></label>
     </div>
     <p class="note">Leaves it out of the totals, the chart and upcoming payments. It still shows under All.</p>
+    <h3>Notes</h3>
+    <div class="card notes"><textarea name="notes" maxlength="500" rows="3" placeholder="Optional: what it's for, who uses it, how to cancel" aria-label="Notes" autocapitalize="sentences"></textarea></div>
     <div class="card" id="deleteCard" hidden><button type="button" class="row-btn danger" id="delete">Delete subscription</button></div>
   </form>
 </dialog>
@@ -101,6 +108,15 @@
     <h2 id="transferTitle"></h2><span class="round"></span>
   </div>
   <div id="transferBody"></div>
+</dialog>
+
+<dialog class="sheet" id="banks" aria-labelledby="banksTitle">
+  <div class="sheet-head">
+    <button type="button" class="glass round" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    <h2 id="banksTitle">Paid from</h2><span class="round"></span>
+  </div>
+  <input type="search" class="bank-search" id="bankSearch" placeholder="Search banks and cards" aria-label="Search banks and cards" autocomplete="off" autocorrect="off" spellcheck="false">
+  <div id="bankList"></div>
 </dialog>
 
 <div class="toast glass" id="toast" role="status"></div>

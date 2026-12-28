@@ -73,6 +73,32 @@
     youtubepremium: 'youtube.com', youtubemusic: 'music.youtube.com', youtube: 'youtube.com', tesco: 'tesco.com', tescomobile: 'tescomobile.com',
     spotifypremium: 'spotify.com', adobecreativecloud: 'adobe.com', creativecloud: 'adobe.com', copilot: 'github.com', githubcopilot: 'github.com'
   };
+  // UK banks, building societies and card issuers for "Paid from". Colours are approximate brand colours;
+  // logos come from each domain the same way subscription logos do. Add your own: key: [name, domain, colour, style].
+  // Logos sit straight on the card. Style 'chip' puts a white square behind a logo that would vanish on its card;
+  // 'round' clips a round logo whose image has white corners; 'flat' drops the card's sheen for a solid brand colour;
+  // 'nologo' shows the initial instead; 'mark' draws the card's own mark (see MARKS in app.js) instead of the web logo.
+  const BANKS = Object.fromEntries(Object.entries({
+    monzo: ['Monzo', 'monzo.com', '#ff5360', 'flat mark'], starling: ['Starling Bank', 'starlingbank.com', '#2fd0c4'],
+    revolut: ['Revolut', 'revolut.com', '#191c1f'], chase: ['Chase UK', 'chase.co.uk', '#117aca'],
+    kroo: ['Kroo', 'kroo.com', '#00a86b'], zopa: ['Zopa', 'zopa.com', '#5fe3a6', 'flat mark'], atom: ['Atom bank', 'atombank.co.uk', '#272b5c'],
+    barclays: ['Barclays', 'barclays.co.uk', '#00aeef', 'chip'], barclaycard: ['Barclaycard', 'barclaycard.co.uk', '#0069b4'],
+    hsbc: ['HSBC UK', 'hsbc.co.uk', '#db0011'], firstdirect: ['first direct', 'firstdirect.com', '#1a1a1a'],
+    lloyds: ['Lloyds Bank', 'lloydsbank.com', '#006a4d'], halifax: ['Halifax', 'halifax.co.uk', '#005eb8'],
+    bos: ['Bank of Scotland', 'bankofscotland.co.uk', '#1c3f94'], natwest: ['NatWest', 'natwest.com', '#42145f'],
+    rbs: ['Royal Bank of Scotland', 'rbs.co.uk', '#0a2f5f'], ulster: ['Ulster Bank', 'ulsterbank.co.uk', '#1f3a93'],
+    santander: ['Santander', 'santander.co.uk', '#ec0000'], nationwide: ['Nationwide', 'nationwide.co.uk', '#002d72'],
+    tsb: ['TSB', 'tsb.co.uk', '#0055a5'], virgin: ['Virgin Money', 'virginmoney.com', '#d0021b'],
+    coop: ['The Co-operative Bank', 'co-operativebank.co.uk', '#00a3e0'], metro: ['Metro Bank', 'metrobankonline.co.uk', '#e4002b'],
+    danske: ['Danske Bank', 'danskebank.co.uk', '#003755'], boi: ['Bank of Ireland UK', 'bankofireland.com', '#0066b3'],
+    tesco: ['Tesco Bank', 'tescobank.com', '#00539f', 'flat mark'], sainsburys: ['Sainsbury\'s Bank', 'sainsburysbank.co.uk', '#f06c00'],
+    mands: ['M&S Bank', 'bank.marksandspencer.com', '#2b2b2b'], yorkshire: ['Yorkshire Building Society', 'ybs.co.uk', '#1e8b3a', 'chip'],
+    coventry: ['Coventry Building Society', 'thecoventry.co.uk', '#003a70'], skipton: ['Skipton Building Society', 'skipton.co.uk', '#1b365d', 'chip'],
+    amex: ['American Express', 'americanexpress.com', '#006fcf'], capitalone: ['Capital One', 'capitalone.co.uk', '#004879'],
+    mbna: ['MBNA', 'mbna.co.uk', '#0f3c7d'], aqua: ['Aqua', 'aquacard.co.uk', '#00a5c8', 'round'], vanquis: ['Vanquis', 'vanquis.co.uk', '#3c1053'],
+    curve: ['Curve', 'curve.com', '#1a1a1a'], paypal: ['PayPal', 'paypal.com', '#003087'],
+    other: ['Other', '', '#6e6e73']
+  }).map(([k, [name, domain, colour, style = '']]) => [k, { name, domain, colour, style }]));
   const slug = n => n.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]/g, '');
   function cleanDomain(t) {
     const d = String(t || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[/?#:]/)[0];
@@ -100,7 +126,9 @@
     if (!name || !Number.isInteger(r.amount) || r.amount <= 0 || r.amount >= 1e9 || !UNITS.includes(r.unit) ||
       !Number.isInteger(r.every) || r.every < 1 || r.every > 99 || !isDate(r.date)) return null;
     const out = { id: r.id, updatedAt, deleted: false, name, domain: cleanDomain(r.domain), amount: r.amount,
-      every: r.every, unit: r.unit, date: r.date, termEnd: isDate(r.termEnd) ? r.termEnd : '', excluded: r.excluded === true };
+      every: r.every, unit: r.unit, date: r.date, termEnd: isDate(r.termEnd) ? r.termEnd : '', excluded: r.excluded === true,
+      bank: BANKS[r.bank] ? r.bank : '', account: BANKS[r.bank] ? String(r.account || '').trim().slice(0, 30) : '',
+      notes: String(r.notes || '').trim().slice(0, 500) };
     if (typeof r.img === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r.img)) out.img = r.img;
     else if (r.img === '') out.img = '';
     return out;
@@ -165,7 +193,7 @@
 
   async function encode(records, password) {
     const rows = records.map(r => r.deleted ? [r.id, r.updatedAt] :
-      [r.id, r.updatedAt, r.name, r.domain, r.amount, r.every, UNITS.indexOf(r.unit), r.date, r.termEnd, r.excluded ? 1 : 0]);
+      [r.id, r.updatedAt, r.name, r.domain, r.amount, r.every, UNITS.indexOf(r.unit), r.date, r.termEnd, r.excluded ? 1 : 0, r.bank || '', r.account || '', r.notes || '']);
     const packed = await deflate(new TextEncoder().encode(JSON.stringify(rows)));
     return password ? LOCKED + b64(await seal(packed, password)) : PREFIX + b64(packed);
   }
@@ -183,7 +211,7 @@
     const rows = JSON.parse(new TextDecoder().decode(await inflate(packed)));
     if (!Array.isArray(rows)) throw new Error('Not a transfer code');
     return rows.map(a => a.length === 2 ? { id: a[0], updatedAt: a[1], deleted: true } :
-      { id: a[0], updatedAt: a[1], name: a[2], domain: a[3], amount: a[4], every: a[5], unit: UNITS[a[6]], date: a[7], termEnd: a[8], excluded: a[9] === 1 });
+      { id: a[0], updatedAt: a[1], name: a[2], domain: a[3], amount: a[4], every: a[5], unit: UNITS[a[6]], date: a[7], termEnd: a[8], excluded: a[9] === 1, bank: a[10] || '', account: a[11] || '', notes: a[12] || '' });
   }
 
   // Backup files. Version 1 is plain JSON; version 2 holds the same JSON, compressed and encrypted with your password.
@@ -204,7 +232,7 @@
   }
 
   root.Logic = { today, addDays, addMonths, daysBetween, isDate, monthly, totalMonthly, nextPayment, paymentsBetween, cycleLabel,
-    parseAmount, cleanDomain, guessDomain, logoUrls, cleanRecord, merge, encode, decode, isLocked,
+    parseAmount, cleanDomain, guessDomain, logoUrls, cleanRecord, merge, encode, decode, isLocked, BANKS,
     makePassword, cleanPassword, makeBackup, backupLocked, readBackup };
   if (typeof module !== 'undefined') module.exports = root.Logic;
 })(typeof self !== 'undefined' ? self : globalThis);
